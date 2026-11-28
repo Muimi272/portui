@@ -45,6 +45,10 @@ Socket enumeration is provided by [`netstat2`](https://crates.io/crates/netstat2
 
 ## Installation
 
+### Prebuilt binaries
+
+Pushing a `v*` tag triggers GitHub Actions to build and publish archives for Linux (x86_64), macOS (Apple Silicon) and Windows (x86_64) on the **Releases** page. Download the archive for your platform, extract it and run `portui`.
+
 ### From source
 
 ```bash

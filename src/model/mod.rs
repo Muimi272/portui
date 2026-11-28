@@ -1,5 +1,3 @@
-use std::thread::panicking;
-
 use kill_tree::blocking::kill_tree;
 use netstat2::{AddressFamilyFlags, ProtocolFlags, ProtocolSocketInfo, TcpState, get_sockets_info};
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};

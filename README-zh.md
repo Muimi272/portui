@@ -45,6 +45,10 @@ _[English](README.md) · 简体中文_
 
 ## 安装
 
+### 预编译二进制
+
+推送 `v*` 标签后，GitHub Actions 会自动构建 Linux（x86_64）、macOS（Apple Silicon）和 Windows（x86_64）的压缩包并发布到 **Releases** 页面。下载对应平台的压缩包，解压后直接运行 `portui` 即可。
+
 ### 从源码构建
 
 ```bash

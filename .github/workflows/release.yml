@@ -1,0 +1,137 @@
+name: Release
+
+on:
+    push:
+        tags:
+            - "v*"
+
+# A tag can only be released once at a time; queue instead of racing.
+concurrency:
+    group: release-${{ github.ref }}
+    cancel-in-progress: false
+
+# The build job only needs to read the repo; write access is granted to the
+# release job alone.
+permissions:
+    contents: read
+
+env:
+    CARGO_TERM_COLOR: always
+
+jobs:
+    build:
+        name: Build ${{ matrix.target }}
+        runs-on: ${{ matrix.os }}
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - os: ubuntu-latest
+                      target: x86_64-unknown-linux-gnu
+                    # Pinned to macos-14 because the bindgen SDK workaround below relies
+                    # on /Library/Developer/CommandLineTools/SDKs, whose layout has
+                    # shifted across runner images. Apple Silicon (arm64).
+                    - os: macos-14
+                      target: aarch64-apple-darwin
+                    # Intel Macs, cross-compiled from the same arm64 runner.
+                    - os: macos-14
+                      target: x86_64-apple-darwin
+                    - os: windows-latest
+                      target: x86_64-pc-windows-msvc
+
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v4
+
+            - name: Install Rust toolchain
+              uses: dtolnay/rust-toolchain@stable
+              with:
+                  targets: ${{ matrix.target }}
+
+            - name: Cache cargo registry and build
+              uses: Swatinem/rust-cache@v2
+
+            # netstat2 and kill_tree generate libproc bindings with bindgen on macOS
+            # and hardcode /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk.
+            # Make sure that path resolves and point clang at the real SDK.
+            - name: Prepare macOS SDK for bindgen
+              if: runner.os == 'macOS'
+              shell: bash
+              run: |
+                  set -euo pipefail
+                  SDK_PATH="$(xcrun --show-sdk-path)"
+                  if [ ! -d /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk ]; then
+                    sudo mkdir -p /Library/Developer/CommandLineTools/SDKs
+                    sudo ln -sfn "$SDK_PATH" /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk
+                  fi
+                  echo "BINDGEN_EXTRA_CLANG_ARGS=-isysroot $SDK_PATH" >> "$GITHUB_ENV"
+
+            # Symbols are stripped by cargo via `strip = true` in [profile.release],
+            # so no platform-specific strip invocation is needed here.
+            - name: Build release binary
+              run: cargo build --release --locked --target ${{ matrix.target }}
+
+            - name: Package (unix)
+              if: runner.os != 'Windows'
+              shell: bash
+              run: |
+                  set -euo pipefail
+                  NAME="portui-${GITHUB_REF_NAME}-${{ matrix.target }}"
+                  mkdir -p "pkg/$NAME" dist
+                  cp "target/${{ matrix.target }}/release/portui" "pkg/$NAME/"
+                  cp README.md README-zh.md LICENSE "pkg/$NAME/"
+                  tar -czf "dist/$NAME.tar.gz" -C pkg "$NAME"
+
+            - name: Package (windows)
+              if: runner.os == 'Windows'
+              shell: pwsh
+              run: |
+                  # Fail the job on non-terminating errors (e.g. a missing README)
+                  # instead of shipping a truncated archive.
+                  $ErrorActionPreference = 'Stop'
+                  $name = "portui-$env:GITHUB_REF_NAME-${{ matrix.target }}"
+                  New-Item -ItemType Directory -Force -Path "pkg/$name", "dist" | Out-Null
+                  Copy-Item "target/${{ matrix.target }}/release/portui.exe" "pkg/$name/"
+                  Copy-Item README.md, README-zh.md, LICENSE "pkg/$name/"
+                  Compress-Archive -Path "pkg/$name" -DestinationPath "dist/$name.zip"
+
+            # Only the archives are uploaded; keep the staging folders out of dist/.
+            - name: Upload build artifact
+              uses: actions/upload-artifact@v4
+              with:
+                  name: portui-${{ matrix.target }}
+                  path: |
+                      dist/*.tar.gz
+                      dist/*.zip
+                  if-no-files-found: error
+                  retention-days: 7
+
+    release:
+        name: Publish GitHub release
+        needs: build
+        runs-on: ubuntu-latest
+        permissions:
+            contents: write
+        steps:
+            - name: Download all artifacts
+              uses: actions/download-artifact@v4
+              with:
+                  path: dist
+                  pattern: portui-*
+                  merge-multiple: true
+
+            - name: Generate checksums
+              run: |
+                  cd dist
+                  sha256sum *.tar.gz *.zip > SHA256SUMS.txt
+                  ls -lh
+
+            - name: Create release
+              uses: softprops/action-gh-release@v2
+              with:
+                  name: portui ${{ github.ref_name }}
+                  files: dist/*
+                  generate_release_notes: true
+                  # Tags like v0.2.0-rc1 are published as pre-releases.
+                  prerelease: ${{ contains(github.ref_name, '-') }}
+                  fail_on_unmatched_files: true
