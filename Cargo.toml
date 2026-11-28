@@ -1,0 +1,13 @@
+[package]
+name = "portui"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[dependencies]
+anyhow = "1.0"
+crossterm = "0.28"
+netstat2 = "0.11"
+ratatui = "0.29"
+sysinfo = "0.33"
+kill_tree = "0.2.4"
