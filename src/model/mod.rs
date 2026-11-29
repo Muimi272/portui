@@ -48,12 +48,28 @@ impl Progress {
         }
     }
 
-    fn kill(&self) {
-        let result = kill_tree(self.pid);
-        match result {
-            Ok(_) => println!("Process {} killed successfully.", self.pid),
-            Err(e) => eprintln!("Failed to kill process {}: {}", self.pid, e),
+    fn kill(&self) -> Result<(), String> {
+        let system = System::new_all();
+        let pid = Pid::from_u32(self.pid);
+        let Some(process) = system.process(pid) else {
+            return Err(format!("PID {} is no longer running", self.pid));
+        };
+
+        let current_exe = process
+            .exe()
+            .map(|path| path.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        if process.start_time().to_string() != self.start_time || current_exe != self.excutable_file
+        {
+            return Err(format!(
+                "PID {} has been reused; refusing to kill it",
+                self.pid
+            ));
         }
+
+        kill_tree(self.pid)
+            .map(|_| ())
+            .map_err(|error| format!("Failed to kill PID {}: {}", self.pid, error))
     }
 }
 
@@ -73,13 +89,14 @@ impl Monitor {
         self.progress_list = next;
     }
 
-    pub fn kill(&mut self, pid: u32) {
+    pub fn kill(&mut self, pid: u32) -> Result<(), String> {
         if let Some(pos) = self.progress_list.iter().position(|p| p.pid == pid) {
             let progress = &self.progress_list[pos];
-            progress.kill();
-            self.progress_list.remove(pos);
+            progress.kill()?;
+            self.progress_list.retain(|process| process.pid != pid);
+            Ok(())
         } else {
-            eprintln!("Process with PID {} not found.", pid);
+            Err(format!("PID {} was not found in the current scan", pid))
         }
     }
 
@@ -93,8 +110,7 @@ impl Monitor {
 
         let af_flags = AddressFamilyFlags::IPV4 | AddressFamilyFlags::IPV6;
         let proto_flags = ProtocolFlags::TCP | ProtocolFlags::UDP;
-        let sockets_info =
-            get_sockets_info(af_flags, proto_flags).expect("Failed to get sockets info.");
+        let sockets_info = get_sockets_info(af_flags, proto_flags).unwrap_or_default();
 
         let mut result = Vec::new();
 
@@ -119,19 +135,19 @@ impl Monitor {
             for &pid_u32 in &si.associated_pids {
                 let pid = Pid::from_u32(pid_u32);
                 if let Some(proc_info) = sys.process(pid) {
-                    let progress_name = proc_info.name().to_string_lossy().into_owned();
+                    let progress_name = safe_display(proc_info.name().to_string_lossy().as_ref());
                     let start_time = proc_info.start_time().to_string();
                     let runtime = DurationUtil::format(proc_info.run_time());
 
                     let excutable_file = proc_info
                         .exe()
-                        .map(|p| p.to_string_lossy().into_owned())
+                        .map(|p| safe_display(&p.to_string_lossy()))
                         .unwrap_or_default();
 
                     let command = proc_info
                         .cmd()
                         .iter()
-                        .map(|s| s.to_string_lossy())
+                        .map(|s| safe_display(&s.to_string_lossy()))
                         .collect::<Vec<_>>()
                         .join(" ");
 
@@ -149,5 +165,28 @@ impl Monitor {
             }
         }
         result
+    }
+}
+
+fn safe_display(value: &str) -> String {
+    value
+        .chars()
+        .map(|character| {
+            if character.is_control() {
+                '\u{fffd}'
+            } else {
+                character
+            }
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::safe_display;
+
+    #[test]
+    fn replaces_terminal_control_characters() {
+        assert_eq!(safe_display("app\u{1b}[31m\nname"), "app�[31m�name");
     }
 }

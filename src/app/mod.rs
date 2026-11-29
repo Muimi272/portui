@@ -280,11 +280,48 @@ impl App {
             return false;
         }
 
+        // Parse `-p PORT`, `-pPORT`, `--port PORT`, `--port=PORT` and
+        // `-p=PORT`. A flag-looking argument that yields no port is reported
+        // as a bad flag instead of silently falling through to the PID branch.
+        let (port_arg, flag_error) = if args == "-p" || args == "--port" {
+            (Some(""), None)
+        } else if let Some(rest) = args.strip_prefix("--port") {
+            match rest.chars().next() {
+                None => (Some(""), None),
+                Some(c) if c.is_whitespace() || c == '=' => {
+                    (Some(rest.trim_start_matches('=').trim()), None)
+                }
+                // Reject `--port8080`: the long flag requires a separator.
+                Some(_) => (None, Some(args)),
+            }
+        } else if let Some(rest) = args.strip_prefix("-p") {
+            match rest.chars().next() {
+                None => (Some(""), None),
+                Some(c) if c.is_whitespace() || c == '=' => {
+                    (Some(rest.trim_start_matches('=').trim()), None)
+                }
+                Some(c) if c.is_ascii_digit() => (Some(rest), None),
+                Some(_) => (None, Some(args)),
+            }
+        } else {
+            (None, None)
+        };
+
+        if let Some(bad) = flag_error {
+            self.set_message(
+                format!(
+                    "Invalid flag: {} (expected -p <PORT> or --port <PORT>)",
+                    bad
+                ),
+                true,
+            );
+            return false;
+        }
+
         // Kill by port.
-        if args == "-p" || args.starts_with("-p") {
-            let port_arg = args[2..].trim();
+        if let Some(port_arg) = port_arg {
             if port_arg.is_empty() {
-                self.set_message("Usage: k -p <PORT>", true);
+                self.set_message("Usage: k -p <PORT> or k --port <PORT>", true);
                 return false;
             }
 
@@ -312,21 +349,29 @@ impl App {
                 return false;
             }
 
-            for pid in &pids {
-                self.monitor.kill(*pid);
-            }
+            let results: Vec<_> = pids
+                .iter()
+                .map(|pid| (*pid, self.monitor.kill(*pid)))
+                .collect();
             self.refresh_now();
 
-            let pid_list = pids
+            let killed: String = results
                 .iter()
-                .map(|p| p.to_string())
+                .filter_map(|(pid, result)| result.as_ref().ok().map(|_| pid.to_string()))
                 .collect::<Vec<_>>()
                 .join(", ");
-            self.set_message(
-                format!("Killed processes on port {}: {}", port, pid_list),
-                false,
-            );
-            return true;
+            let failures: Vec<_> = results
+                .iter()
+                .filter_map(|(_, result)| result.as_ref().err())
+                .cloned()
+                .collect();
+            let message = if failures.is_empty() {
+                format!("Killed processes on port {}: {}", port, killed)
+            } else {
+                format!("Killed [{}]; {}", killed, failures.join("; "))
+            };
+            self.set_message(message, !failures.is_empty());
+            return false;
         }
 
         // Kill by PID.
@@ -336,10 +381,14 @@ impl App {
                     self.set_message(format!("PID {} not found", pid), true);
                     return false;
                 }
-                self.monitor.kill(pid);
+                if let Err(error) = self.monitor.kill(pid) {
+                    self.set_message(error, true);
+                    self.refresh_now();
+                    return false;
+                }
                 self.refresh_now();
                 self.set_message(format!("Killed PID {}", pid), false);
-                true
+                false
             }
             Err(_) => {
                 self.set_message("Usage: k <PID> or k -p <PORT>", true);

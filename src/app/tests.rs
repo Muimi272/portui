@@ -271,3 +271,39 @@ fn kill_usage_errors() {
     assert!(!app.command_kill("-p abc"));
     assert!(app.message.as_ref().expect("message expected").1);
 }
+
+#[test]
+fn kill_port_flag_accepts_common_forms() {
+    let mut app = App::new();
+    // Port 1 is unlikely to be in use, so each form should report
+    // "No process on port 1" rather than a usage/invalid error.
+    for form in ["-p 1", "-p1", "-p=1", "--port 1", "--port=1"] {
+        assert!(
+            !app.command_kill(form),
+            "form {form} should not request redraw"
+        );
+        let (msg, is_error) = app.message.clone().expect("message expected");
+        assert!(is_error, "form {form} should be an error");
+        assert!(
+            msg.contains("No process on port 1"),
+            "form {form} produced unexpected message: {msg}"
+        );
+    }
+}
+
+#[test]
+fn kill_rejects_malformed_port_flags() {
+    let mut app = App::new();
+    // These must not silently fall through to the PID branch.
+    for form in ["--port8080", "--portx", "-px", "-p"] {
+        assert!(!app.command_kill(form));
+        let (msg, is_error) = app.message.clone().expect("message expected");
+        assert!(is_error, "form {form} should be an error");
+        if form != "-p" {
+            assert!(
+                msg.contains("Invalid flag"),
+                "form {form} should report an invalid flag, got: {msg}"
+            );
+        }
+    }
+}
