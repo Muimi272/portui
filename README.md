@@ -1,6 +1,6 @@
-# portui
+# Portui
 
-`portui` is a keyboard-driven terminal UI for inspecting local TCP and UDP sockets and their owning processes. It refreshes the list every second and displays the local port, PID, socket state, process name, start time (UTC), runtime, executable path, and command line.
+`Portui` is a keyboard-driven terminal UI for inspecting local TCP and UDP sockets and their owning processes. It refreshes the list every second and displays the local port, PID, socket state, process name, start time (UTC), runtime, executable path, and command line.
 
 _English · [简体中文](README-zh.md)_
 
@@ -24,24 +24,24 @@ Or build the executable with `cargo build --release`. The resulting binary is `t
 
 ## Controls
 
-| Key | Action |
-| --- | --- |
-| `↑` / `↓` | Scroll one row |
-| `PageUp` / `PageDown` | Scroll one screen |
-| `Home` / `End` | Go to the first / last row |
-| `:` | Open the command prompt |
-| `q` or `Ctrl+C` | Quit |
+| Key                   | Action                     |
+| --------------------- | -------------------------- |
+| `↑` / `↓`             | Scroll one row             |
+| `PageUp` / `PageDown` | Scroll one screen          |
+| `Home` / `End`        | Go to the first / last row |
+| `:`                   | Open the command prompt    |
+| `q` or `Ctrl+C`       | Quit                       |
 
 Enter a command after pressing `:`. Press `Enter` to run it or `Esc` to cancel.
 
-| Command | Action |
-| --- | --- |
-| `q`, `quit`, `exit` | Quit |
-| `f <keyword>` | Fuzzy-filter by port, PID, state, process name, executable, or command line |
-| `f` | Clear the filter |
-| `g <PORT>` | Scroll to the first matching port |
-| `k <PID>` | Terminate the process tree for a listed PID |
-| `k -p <PORT>` | Terminate listed processes associated with a port |
+| Command             | Action                                                                      |
+| ------------------- | --------------------------------------------------------------------------- |
+| `q`, `quit`, `exit` | Quit                                                                        |
+| `f <keyword>`       | Fuzzy-filter by port, PID, state, process name, executable, or command line |
+| `f`                 | Clear the filter                                                            |
+| `g <PORT>`          | Scroll to the first matching port                                           |
+| `k <PID>`           | Terminate the process tree for a listed PID                                 |
+| `k -p <PORT>`       | Terminate listed processes associated with a port                           |
 
 Termination checks the current process start time and executable against the selected process before acting, to avoid killing a different process after PID reuse. Terminating processes is destructive and may require elevated permissions; inspect the selected PID and port before using `k`.
 
