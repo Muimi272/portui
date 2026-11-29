@@ -1,60 +1,118 @@
+<div align="center">
+
 # Portui
 
-`Portui` 是一个键盘驱动的终端界面，用于查看本机 TCP / UDP 套接字及其所属进程。程序每秒刷新一次，显示本地端口、PID、套接字状态、进程名、启动时间（UTC）、运行时长、可执行文件路径和命令行。
+**一款高速、键盘驱动的终端界面（TUI）工具，用于实时检查本地 TCP/UDP 套接字并管理其所属进程。**
+
+告别在 `netstat`、`lsof`、`taskkill` 之间来回切换 —— 所有占用端口、归属进程一目了然，全程无需离开键盘即可终止。
+
+[![Release](https://img.shields.io/github/v/release/Muimi272/portui?style=flat-square&color=blue)](https://github.com/Muimi272/portui/releases)
+[![Build Status](https://img.shields.io/github/actions/workflow/status/Muimi272/portui/release.yml?style=flat-square)](https://github.com/Muimi272/portui/actions)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey?style=flat-square)](https://github.com/Muimi272/portui/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green?style=flat-square)](LICENSE)
 
 _[English](README.md) · 简体中文_
 
-项目使用 Rust、[ratatui](https://github.com/ratatui/ratatui) 和 [crossterm](https://github.com/crossterm-rs/crossterm)。
+</div>
 
-## 运行要求
+## ✨ 核心特性
 
-- 支持 Rust 2024 edition 的稳定版工具链（Rust 1.85 或更新版本）。
-- 支持 raw mode 和备用屏幕的终端。
-- 当前用户需要能够查看本机套接字和进程；受操作系统权限限制时，部分进程信息可能不可用。
+- **实时套接字检查** —— 每秒自动刷新，展示本地端口、PID、TCP/UDP 状态、进程名称、UTC 启动时间、运行时长、可执行文件路径及完整命令行。
+- **Vim 风格命令行** —— 按下 `:` 即可在不离开键盘的情况下模糊过滤（`f`）、跳转端口（`g`）或终止进程（`k`）。
+- **按进程树终止** —— 可终止单个 PID，或终止绑定到某端口的所有进程（含子进程）。
+- **跨平台支持** —— 原生支持 Windows、Linux 和 macOS，基于 [ratatui](https://github.com/ratatui/ratatui) 与 [crossterm](https://github.com/crossterm-rs/crossterm) 构建。
 
-项目面向 Windows、Linux 和 macOS。套接字枚举及进程终止行为依赖操作系统和当前用户权限。
-
-## 构建与运行
+## 🚀 快速开始
 
 ```bash
-cargo run --release
+# 1. 从 Releases 下载预编译二进制，或直接从源码安装：
+cargo install --git https://github.com/Muimi272/portui.git --locked
+
+# 2. 启动
+portui
 ```
 
-也可以使用 `cargo build --release` 构建。生成的程序位于 `target/release/portui`（Windows 下为 `portui.exe`）。
+> 查看或终止系统级进程占用的套接字可能需要提升权限（Linux/macOS 使用 `sudo`，Windows 以管理员身份运行）。
 
-## 操作
+## 📦 安装方式
 
-| 按键                  | 操作            |
-| --------------------- | --------------- |
-| `↑` / `↓`             | 上下滚动一行    |
-| `PageUp` / `PageDown` | 上下滚动一屏    |
-| `Home` / `End`        | 跳到首行 / 末行 |
-| `:`                   | 打开命令输入框  |
-| `q` 或 `Ctrl+C`       | 退出            |
+### 下载预编译二进制（推荐）
 
-按 `:` 后输入命令，按 `Enter` 执行，按 `Esc` 取消。
+前往 [最新 Release](https://github.com/Muimi272/portui/releases) 下载对应平台的二进制文件：
 
-| 命令                | 操作                                                  |
-| ------------------- | ----------------------------------------------------- |
-| `q`、`quit`、`exit` | 退出                                                  |
-| `f <关键词>`        | 按端口、PID、状态、进程名、可执行文件或命令行模糊过滤 |
-| `f`                 | 清除过滤条件                                          |
-| `g <PORT>`          | 滚动到第一个匹配端口                                  |
-| `k <PID>`           | 终止列表中该 PID 的进程树                             |
-| `k -p <PORT>`       | 终止列表中与指定端口关联的进程                        |
+| 平台                  | 资源                                  |
+| --------------------- | ------------------------------------- |
+| Linux (x86_64)        | `portui-<version>-linux-x86_64`       |
+| macOS (Apple Silicon) | `portui-<version>-macos-aarch64`      |
+| macOS (Intel)         | `portui-<version>-macos-x86_64`       |
+| Windows (x86_64)      | `portui-<version>-windows-x86_64.exe` |
 
-执行终止前，程序会重新检查目标进程的启动时间和可执行文件，避免 PID 被复用后误杀其他进程。结束进程具有破坏性，且可能需要更高权限；使用 `k` 前请确认 PID 和端口。
+每个资源都是独立可执行文件 —— 将其重命名为 `portui`（Windows 为 `portui.exe`），必要时赋予执行权限（`chmod +x portui`），移动到 `PATH` 中的目录即可。可用发布页的 `SHA256SUMS.txt` 校验下载文件。
 
-## 开发
+### 通过 Cargo 安装
+
+```bash
+cargo install --git https://github.com/Muimi272/portui.git --locked
+```
+
+### 从源码构建
+
+需要 Rust **1.85+**（项目使用 2024 Edition）：
+
+```bash
+git clone https://github.com/Muimi272/portui.git
+cd portui
+cargo build --release
+# 生成的二进制：target/release/portui（Windows 下为 target/release/portui.exe）
+```
+
+## ⌨️ 操作指南
+
+### 导航快捷键
+
+| 按键                  | 功能说明            |
+| --------------------- | ------------------- |
+| `↑` / `↓`             | 向上 / 向下滚动一行 |
+| `PageUp` / `PageDown` | 向上 / 向下翻动一页 |
+| `Home` / `End`        | 跳转至首行 / 末行   |
+| `:`                   | 打开命令行提示符    |
+| `q` 或 `Ctrl+C`       | 退出程序            |
+
+### 命令行指令
+
+按下 `:` 进入命令模式，输入后按 `Enter` 执行，或按 `Esc` 取消。括号内为等价的完整别名。
+
+| 指令                              | 功能说明                                                      |
+| --------------------------------- | ------------------------------------------------------------- |
+| `f <keyword>` (`filter`, `find`)  | 按端口、PID、状态、进程名、可执行文件路径或命令行进行模糊过滤 |
+| `f`                               | 清除当前过滤条件                                              |
+| `g <PORT>` (`goto`)               | 跳转至首个匹配的指定端口                                      |
+| `k <PID>` (`kill`)                | 终止列表中指定 PID 的进程树                                   |
+| `k -p <PORT>` / `k --port <PORT>` | 终止列表中所有绑定到指定端口的进程                            |
+| `q`, `quit`, `exit`               | 退出程序                                                      |
+
+> **注意：** 终止进程属于破坏性且不可撤销的操作。按端口终止要求该端口出现在列表中（若存在生效的 `f` 过滤，请先清除）。
+
+## 🛠️ 开发说明
 
 ```bash
 cargo test
 cargo fmt --check
-cargo clippy
+cargo clippy -- -D warnings
 ```
 
-主要代码位于 `src/app`（终端界面）、`src/model`（套接字和进程数据）及 `src/util`（格式化工具）。
+项目结构：
 
-## 许可证
+- `src/app` —— 终端界面渲染、应用状态及按键/命令处理
+- `src/model` —— 跨平台套接字与进程数据结构
+- `src/util` —— 格式化与系统辅助工具
 
-MIT，详见 [LICENSE](LICENSE)。
+发布流程：推送 `v*` 标签触发 [`.github/workflows/release.yml`](.github/workflows/release.yml)。
+
+## 🤝 参与贡献
+
+欢迎提交 Issue 与 Pull Request。提交 PR 前请先运行 `cargo fmt` 与 `cargo clippy`。
+
+## 📄 开源协议
+
+基于 MIT 协议开源，详情请参阅 [LICENSE](LICENSE)。
