@@ -1,17 +1,14 @@
-name: Release
+name: Build and Release
 
 on:
     push:
         tags:
             - "v*"
 
-# A tag can only be released once at a time; queue instead of racing.
 concurrency:
     group: release-${{ github.ref }}
     cancel-in-progress: false
 
-# The build job only needs to read the repo; write access is granted to the
-# release job alone.
 permissions:
     contents: read
 
@@ -20,7 +17,7 @@ env:
 
 jobs:
     build:
-        name: Build ${{ matrix.target }}
+        name: Build ${{ matrix.platform }}
         runs-on: ${{ matrix.os }}
         strategy:
             fail-fast: false
@@ -28,14 +25,16 @@ jobs:
                 include:
                     - os: ubuntu-latest
                       target: x86_64-unknown-linux-gnu
-                    # macos-15 selects the supported Apple Silicon (arm64) runner.
+                      platform: linux-x86_64
                     - os: macos-15
                       target: aarch64-apple-darwin
-                    # Build natively on the supported Intel macOS 15 runner.
+                      platform: macos-aarch64
                     - os: macos-15-intel
                       target: x86_64-apple-darwin
+                      platform: macos-x86_64
                     - os: windows-latest
                       target: x86_64-pc-windows-msvc
+                      platform: windows-x86_64
 
         steps:
             - name: Checkout
@@ -49,9 +48,6 @@ jobs:
             - name: Cache cargo registry and build
               uses: Swatinem/rust-cache@v2
 
-            # netstat2 and kill_tree generate libproc bindings with bindgen on macOS
-            # and hardcode /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk.
-            # Make sure that path resolves and point clang at the real SDK.
             - name: Prepare macOS SDK for bindgen
               if: runner.os == 'macOS'
               shell: bash
@@ -64,43 +60,30 @@ jobs:
                   fi
                   echo "BINDGEN_EXTRA_CLANG_ARGS=-isysroot $SDK_PATH" >> "$GITHUB_ENV"
 
-            # Symbols are stripped by cargo via `strip = true` in [profile.release],
-            # so no platform-specific strip invocation is needed here.
             - name: Build release binary
               run: cargo build --release --locked --target ${{ matrix.target }}
 
-            - name: Package (unix)
+            - name: Prepare binary (unix)
               if: runner.os != 'Windows'
               shell: bash
               run: |
                   set -euo pipefail
-                  NAME="portui-${GITHUB_REF_NAME}-${{ matrix.target }}"
-                  mkdir -p "pkg/$NAME" dist
-                  cp "target/${{ matrix.target }}/release/portui" "pkg/$NAME/"
-                  cp README.md README-zh.md LICENSE "pkg/$NAME/"
-                  tar -czf "dist/$NAME.tar.gz" -C pkg "$NAME"
+                  mkdir -p dist
+                  cp "target/${{ matrix.target }}/release/portui" "dist/portui-${GITHUB_REF_NAME}-${{ matrix.platform }}"
 
-            - name: Package (windows)
+            - name: Prepare binary (windows)
               if: runner.os == 'Windows'
               shell: pwsh
               run: |
-                  # Fail the job on non-terminating errors (e.g. a missing README)
-                  # instead of shipping a truncated archive.
                   $ErrorActionPreference = 'Stop'
-                  $name = "portui-$env:GITHUB_REF_NAME-${{ matrix.target }}"
-                  New-Item -ItemType Directory -Force -Path "pkg/$name", "dist" | Out-Null
-                  Copy-Item "target/${{ matrix.target }}/release/portui.exe" "pkg/$name/"
-                  Copy-Item README.md, README-zh.md, LICENSE "pkg/$name/"
-                  Compress-Archive -Path "pkg/$name" -DestinationPath "dist/$name.zip"
+                  New-Item -ItemType Directory -Force -Path dist | Out-Null
+                  Copy-Item "target/${{ matrix.target }}/release/portui.exe" "dist/portui-$env:GITHUB_REF_NAME-${{ matrix.platform }}.exe"
 
-            # Only the archives are uploaded; keep the staging folders out of dist/.
             - name: Upload build artifact
               uses: actions/upload-artifact@v4
               with:
-                  name: portui-${{ matrix.target }}
-                  path: |
-                      dist/*.tar.gz
-                      dist/*.zip
+                  name: portui-${{ matrix.platform }}
+                  path: dist/*
                   if-no-files-found: error
                   retention-days: 7
 
@@ -119,9 +102,9 @@ jobs:
                   merge-multiple: true
 
             - name: Generate checksums
+              working-directory: dist
               run: |
-                  cd dist
-                  sha256sum *.tar.gz *.zip > SHA256SUMS.txt
+                  sha256sum * > SHA256SUMS.txt
                   ls -lh
 
             - name: Create release
@@ -130,6 +113,5 @@ jobs:
                   name: portui ${{ github.ref_name }}
                   files: dist/*
                   generate_release_notes: true
-                  # Tags like v0.2.0-rc1 are published as pre-releases.
                   prerelease: ${{ contains(github.ref_name, '-') }}
                   fail_on_unmatched_files: true
